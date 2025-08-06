@@ -1,0 +1,102 @@
+import requests 
+from bs4 import BeautifulSoup
+import pandas as pd        #commented out bcs of bug
+import numpy as np
+
+
+#scrape
+
+url = "https://www.imdb.com/search/title/?groups=top_1000&ref_=adv_prv"
+headers = {"Accept-Language": "en-US, en;q=0.5"}
+
+res = requests.get(url, headers = headers)
+
+soup = BeautifulSoup(res.text, "html.parser")
+
+titles = []
+years = []
+time = []
+imdb_ratings = []
+metascores = []
+votes = []
+us_gross = []
+
+
+movie_div = soup.find_all("div", class_ = "lister-item mode-advanced")
+
+for container in movie_div:
+    title = container.h3.a.text
+    titles.append(title)
+    year = container.h3.find("span", class_="lister-item-year").text 
+    years.append(year)
+    runtime = container.p.find("span", class_ = "runtime").text if container.p.find("span", class_ = "runtime") else '-'
+    time.append(runtime)
+    rating = float(container.strong.text)
+    imdb_ratings.append(rating)
+    metascore = container.find("span", class_ = "metascore").text if container.find("span", class_ = "metascore") else '-'
+    metascores.append(metascore)
+    vote_gross = container.find_all("span", attrs = {"name": "nv"} )
+    vote = vote_gross[0].text
+    votes.append(vote)
+    gross = vote_gross[1].text if len(vote_gross)>1 else '-'
+    us_gross.append(gross)
+    
+    
+
+
+
+#Build a DataFrame with pandas    (currently there's a bug in windows for panda and numpy)
+#keys are coloumn headers and values are list of data we've scraped
+movies = pd.DataFrame({
+    'movie'    : titles,
+    'year'     : years,
+    'timeMin'  : runtime,
+    'imdb'     : imdb_ratings,
+    'metascore': metascores,
+    'votes'    : vote,
+    'us_grossMillions' : us_gross
+
+})
+
+#print(movies)
+
+
+##data quality
+"""
+Data-type constraints, mandatory constraints, regular expression patterns
+"""
+
+#print(movies.dtypes)    #what are the data types of each coloumn
+
+
+##data cleaning ####################
+"""
+convering each coloumn into proper data type
+"""
+
+movies["year"] = movies["year"].str.extract('(\d+)').astype(int)          #get rid of brackets
+movies["timeMin"] = movies["timeMin"].str.extract('(\d+)').astype(int)    #get rid of 'Min'
+
+movies["metascore"] = movies["metascore"].str.extract('(\d+)')
+movies["metascore"] = pd.to_numeric(movies["metascore"], errors = "coerce")
+
+movies["votes"] = movies["votes"].str.replace(',','').astype(int)
+
+movies["us_grossMillions"] = movies["us_grossMillions"].map(lambda x:x.lstrip('$').rstrip('M'))
+movies["us_grossMillions"] = pd.to_numeric(movies["us_grossMillions"], errors = "coerce")
+           #iterable.map(lambda)     to get rid of '$' and 'M'
+           #pd.to_numeric() is used bcs astype() would throw error when dashes occurs in the coloumn.
+           #    (errors = 'coerce') will transform the nonnumeric values(dashes) into NaN(not a number)
+
+
+
+
+#add DataFrame to a csv file 
+movies.to_csv('17.5.1.imdb_scraping.csv')
+
+
+
+#read data from csv
+df_gc = pd.read_csv('17.5.1.imdb_scraping.csv')
+df_gc.head()             #head(n = 5)  : prints the first n row
+
